@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Пазл-викторина — Документы личности</title>
+  <meta name="description" content="Учебная игра: картинка делится на плитки. Клик — появляется вопрос для устного обсуждения, плитка открывается. Прогресс сохраняется в браузере. Адаптировано под смартфоны." />
+  <style>
+    :root{
+      --bg:#0f1b2b; --panel:#13243a; --text:#eaf0f8; --muted:#b7c3d6; --accent:#49b6ff; --good:#1ec28b; --bad:#ff5d5d; --gold:#d4af37;
+      --cols:4; --rows:3; --gap:6px; --tileRadius:18px;
+      --img:url('img/ID.jpg');
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font:16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color:var(--text);
+      background:radial-gradient(1200px 800px at 10% -10%, #1b2a44 0, #0f1b2b 50%, #0b1522 100%) fixed;
+    }
+
+    header{
+      display:flex; align-items:center; gap:12px;
+      padding:14px 18px;
+      background:linear-gradient(180deg, #0f1b2b 0, #0f1b2b80 100%);
+      position:sticky; top:0; z-index:3;
+      backdrop-filter:blur(8px);
+      border-bottom:1px solid #ffffff14;
+    }
+    header h1{font-size:18px; margin:0; letter-spacing:.2px}
+    header .progress{margin-left:auto; display:flex; align-items:center; gap:10px}
+    .bar{width:160px; height:8px; background:#ffffff18; border-radius:99px; overflow:hidden}
+    .bar>span{display:block; height:100%; width:0%; background:linear-gradient(90deg, var(--gold), var(--accent));}
+
+    .wrap{
+      padding:16px;
+      display:grid;
+      grid-template-columns: 340px 1fr;
+      gap:16px;
+    }
+    @media (max-width:1024px){
+      .wrap{grid-template-columns:1fr; gap:12px; padding:12px}
+    }
+
+    .panel{
+      background:var(--panel);
+      border:1px solid #ffffff14;
+      border-radius:20px;
+      padding:14px;
+      box-shadow:0 16px 38px rgba(0,0,0,.35);
+    }
+    .panel h2{font-size:16px; margin:0 0 10px; color:#cfe3ff}
+    .row{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px}
+    .row label{font-size:13px; color:var(--muted)}
+    input[type="text"], input[type="number"], textarea{
+      width:100%;
+      background:#0d1a2b;
+      color:var(--text);
+      border:1px solid #ffffff22;
+      border-radius:12px;
+      padding:12px 14px;
+      outline:none;
+      min-height:44px;
+    }
+    input[type="number"]{max-width:100px}
+    .small{font-size:12px; color:var(--muted)}
+    button{
+      background:#0d6efd;
+      color:#fff;
+      border:none;
+      border-radius:14px;
+      padding:12px 14px;
+      cursor:pointer;
+      box-shadow:0 8px 22px rgba(0,0,0,.3);
+      font-weight:600;
+      min-height:44px;
+    }
+    button.ghost{background:#11253d; color:#cfe3ff}
+    button.warn{background:#8a1f1f}
+    button.good{background:#1e7e3a}
+    button.block{width:100%}
+
+    .boardWrap{ position:relative; }
+    .board{
+      background:#08152a;
+      border-radius:24px;
+      padding:var(--gap);
+      border:1px solid #ffffff14;
+      box-shadow:0 24px 60px rgba(0,0,0,.4);
+    }
+    .grid{
+      display:grid;
+      gap:var(--gap);
+      grid-template-columns: repeat(var(--cols), 1fr);
+      grid-template-rows: repeat(var(--rows), 1fr);
+      width:100%;
+      max-width:100%;
+      aspect-ratio: calc(var(--cols) / var(--rows));
+    }
+
+    .tile{
+      position:relative;
+      border-radius:var(--tileRadius);
+      overflow:hidden;
+      user-select:none;
+      background:#09172b;
+      border:1px solid #ffffff10;
+    }
+    .tile::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background-image:var(--img);
+      background-size: calc(var(--cols)*100%) calc(var(--rows)*100%);
+      background-repeat:no-repeat;
+      transform:scale(1.001);
+    }
+    .tile.locked .veil{
+      position:absolute;
+      inset:0;
+      display:grid;
+      place-items:center;
+      background:linear-gradient(120deg,#0b1a2c,#11223a);
+    }
+    .tile.locked .veil .num{
+      font-weight:800;
+      font-size:clamp(18px,5vw,36px);
+      color:#8aa9d6;
+      text-shadow:0 1px 0 #000;
+      letter-spacing:1px;
+    }
+    .tile.unlocked .veil{display:none}
+    .tile.unlocked{animation:pop .5s ease}
+    @keyframes pop{from{transform:scale(.97)} to{transform:scale(1)}}
+
+    .boardToolbar{margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;}
+    .stat{margin-left:auto; color:var(--muted); font-size:13px}
+
+    dialog{
+      border:none;
+      border-radius:18px;
+      padding:0;
+      max-width:min(560px,96vw);
+      background:#0f1b2b;
+      color:var(--text);
+      box-shadow:0 32px 80px rgba(0,0,0,.55);
+    }
+    .qbox{padding:18px; display:grid; gap:12px}
+    .q{font-size:18px}
+    .hint{font-size:13px; color:#b7c3d6}
+    .actions{display:flex; gap:8px; justify-content:flex-end}
+
+    .toast{
+      position:fixed;
+      right:14px; bottom:14px;
+      background:#13243a;
+      color:#d8ecff;
+      border:1px solid #ffffff22;
+      border-radius:12px;
+      padding:12px 14px;
+      opacity:0;
+      transform:translateY(10px);
+      transition:.2s;
+      pointer-events:none;
+      z-index:10;
+    }
+    .toast.show{opacity:1; transform:translateY(0)}
+
+    .badge{
+      display:inline-block;
+      padding:3px 8px;
+      font-size:12px;
+      border-radius:999px;
+      background:#143353;
+      color:#cfe3ff;
+      border:1px solid #ffffff22;
+    }
+    .footer{text-align:center; color:#94a5c2; font-size:12px; padding:12px}
+
+    /* ——— Скрытие всей панели настроек по кнопке */
+    body.settings-hidden .wrap{grid-template-columns:1fr;}
+    body.settings-hidden aside.panel{display:none;}
+
+    /* ======= Lucky overlay ======= */
+    .celebrate{
+      position:fixed;
+      inset:0;
+      z-index:20;
+      display:grid;
+      place-items:center;
+      background:rgba(0,0,0,.6);
+      opacity:0;
+      pointer-events:none;
+      transition:.3s;
+    }
+    .celebrate.show{opacity:1; pointer-events:auto;}
+    .celebrate .card{
+      text-align:center;
+      background:#0e1d31;
+      border:1px solid #ffffff33;
+      padding:22px;
+      border-radius:18px;
+      box-shadow:0 24px 80px rgba(0,0,0,.6);
+    }
+    .star{
+      font-size:72px;
+      margin-bottom:10px;
+      background:conic-gradient(#ffe38a,#ffd34d,#ffb300,#ffd34d,#ffe38a);
+      -webkit-background-clip:text;
+      background-clip:text;
+      color:transparent;
+      filter:drop-shadow(0 6px 18px rgba(255,199,0,.5));
+    }
+    .celebrate h3{margin:0 0 6px; font-size:20px; color:#fff}
+    .celebrate p{margin:0 0 12px; color:#cfe3ff}
+    .celebrate .closeBtn{background:#143353; border:1px solid #ffffff2a;}
+
+    canvas#fw{position:fixed; inset:0; z-index:19; pointer-events:none;}
+
+    /* ======= Teacher reveal ======= */
+    body.reveal-lucky .tile.lucky{
+      box-shadow:0 0 0 3px #ffd34d, 0 0 18px #ffd34d;
+    }
+    body.reveal-lucky .tile.lucky::after{
+      content:"★";
+      position:absolute;
+      right:6px; bottom:6px;
+      font-size:20px;
+      color:#ffd34d;
+      text-shadow:0 0 8px #ffb30099;
+    }
+
+    /* ======= Мобильные улучшения ======= */
+    @media (max-width:600px){
+      header{flex-wrap:wrap; gap:10px}
+      header .progress{width:100%; justify-content:space-between}
+      .bar{flex:1; min-width:160px}
+      .board{padding:8px; border-radius:18px}
+      :root{--gap:5px; --tileRadius:14px;}
+      .panel{padding:12px}
+      .row{gap:8px}
+      .boardToolbar{gap:6px}
+      .stat{width:100%; text-align:right}
+      button.block-sm{width:100%}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Пазл-викторина: документы личности</h1>
+    <button class="ghost" id="toggleSettings" aria-pressed="false">Скрыть настройки</button>
+    <div class="progress">
+      <span class="badge" id="imgName">img/ID.jpg</span>
+      <div class="bar" aria-label="Прогресс"><span id="bar"></span></div>
+      <div id="pct">0%</div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <aside class="panel" aria-label="Панель настроек">
+      <h2>Настройки</h2>
+      <div class="row">
+        <label>Сетка (колонки×строки)</label>
+        <input id="cols" type="number" min="2" max="10" value="4">×
+        <input id="rows" type="number" min="2" max="10" value="3">
+      </div>
+      <div class="row">
+        <button id="apply" class="block-sm">Применить</button>
+        <button class="ghost" id="reset" class="block-sm">Сбросить прогресс</button>
+      </div>
+      <div class="row small">Совет: 3×4, 4×4, 5×3 — оптимально.</div>
+
+      <h2 style="margin-top:14px">Вопросы (документы личности)</h2>
+      <div class="row small">Вопросы для устного обсуждения, без ввода ответа.</div>
+      <textarea id="qa" rows="16" spellcheck="false">[
+  { "q": "Как называется основной документ, удостоверяющий личность гражданина страны?", "a": ["паспорт","id карта","ид карта"] },
+  { "q": "Какой документ получают при рождении ребёнка?", "a": ["свидетельство о рождении"] },
+  { "q": "Какой документ обычно нужен для пересечения государственной границы?", "a": ["заграничный паспорт","загранпаспорт"] },
+  { "q": "Какой документ подтверждает право управления автомобилем?", "a": ["водительское удостоверение","права"] },
+  { "q": "Как называется пластиковая карта нового образца, которая в ряде стран заменяет бумажный паспорт?", "a": ["id карта","ид карта","id-карта"] },
+  { "q": "Кто обычно выдаёт паспорт или id-карту гражданину?", "a": ["органы внутренних дел","паспортный стол","миграционная служба"] },
+  { "q": "Какой документ может удостоверять личность школьника?", "a": ["ученический билет","школьный билет"] },
+  { "q": "Почему важно хранить документы, удостоверяющие личность, в надёжном месте?", "a": ["чтобы не потерять","для безопасности","чтобы не украли"] },
+  { "q": "Можно ли передавать свой паспорт или id-карту другим людям? Как правильно поступить?", "a": ["нельзя","нет"] },
+  { "q": "Что нужно сделать, если потерял паспорт или id-карту?", "a": ["обратиться в полицию","обратиться в милицию","обратиться в органы внутренних дел"] },
+  { "q": "Какой документ чаще всего спрашивают при заселении в гостиницу или оформлении договора?", "a": ["паспорт","id карта"] },
+  { "q": "Зачем в документе, удостоверяющем личность, нужна фотография владельца?", "a": ["для установления личности","чтобы подтвердить, что это именно этот человек"] }
+]</textarea>
+      <div class="row">
+        <button id="loadQA" class="block-sm">Загрузить вопросы</button>
+        <button class="ghost" id="saveQA" class="block-sm">Сохранить в браузер</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="shuffle"> Перемешивать порядок</label>
+      </div>
+
+      <h2 style="margin-top:14px">Режим учителя</h2>
+      <div class="row">
+        <button class="good block" id="revealAll">Открыть всё</button>
+        <button class="warn block" id="hideAll">Скрыть всё</button>
+      </div>
+      <div class="small">
+        Горячая клавиша: <b>Ctrl/⌘+L</b> — подсветить «счастливую» плитку (только учителю).<br>
+        Всё хранится в <code>localStorage</code>.
+      </div>
+    </aside>
+
+    <main class="boardWrap">
+      <section class="board">
+        <div id="grid" class="grid" role="grid" aria-label="Поле пазла"></div>
+        <div class="boardToolbar">
+          <span class="badge" id="sizeBadge">4×3</span>
+          <span class="stat"><span id="opened">0</span>/<span id="total">0</span> открыто</span>
+        </div>
+      </section>
+      <div class="footer">Полностью адаптировано под смартфоны.</div>
+    </main>
+  </div>
+
+  <dialog id="modal">
+    <form method="dialog" class="qbox" id="qForm">
+      <div class="q" id="qText">Вопрос</div>
+      <div class="hint" id="hint">«Готово».</div>
+      <!-- Скрытый input, чтобы не было режима ввода ответа -->
+      <input id="answer" type="hidden" />
+      <div class="actions">
+        <button id="okBtn" value="ok">Готово</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Lucky overlay + fireworks -->
+  <div class="celebrate" id="celebrate" aria-hidden="true">
+    <div class="card">
+      <div class="star">★</div>
+      <h3>Поздравляем!</h3>
+      <p>Вы нашли <b>удачную карточку</b> — звёздный бонус!</p>
+      <button class="closeBtn" id="celebrateClose">Продолжить</button>
+    </div>
+  </div>
+  <canvas id="fw" width="0" height="0" aria-hidden="true"></canvas>
+
+  <script>
+  // ===== Utility =====
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+
+  // ===== State =====
+  let state = {
+    img:'img/ID.jpg', // фиксированный путь по умолчанию
+    cols:4, rows:3,
+    qa:[], order:[],
+    opened:new Set(),
+    luckyIndex:null,
+    luckyFound:false
+  };
+
+  const els = {
+    grid:$('#grid'),
+    cols:$('#cols'), rows:$('#rows'), sizeBadge:$('#sizeBadge'),
+    bar:$('#bar'), pct:$('#pct'), opened:$('#opened'), total:$('#total'), imgName:$('#imgName'),
+    modal:$('#modal'), qText:$('#qText'), hint:$('#hint'), answer:$('#answer'), form:$('#qForm'), toast:$('#toast'),
+    apply:$('#apply'), reset:$('#reset'), loadQA:$('#loadQA'), saveQA:$('#saveQA'), shuffle:$('#shuffle'),
+    revealAll:$('#revealAll'), hideAll:$('#hideAll'), qaArea:$('#qa'),
+    toggleSettings:$('#toggleSettings'),
+    celebrate:$('#celebrate'), celebrateClose:$('#celebrateClose'), fw:$('#fw')
+  };
+
+  function key(){ return `puzzle:${state.img}|${state.cols}x${state.rows}` }
+
+  function save(){
+    const k = key();
+    localStorage.setItem(k, JSON.stringify({
+      opened:[...state.opened],
+      qa:state.qa,
+      luckyIndex:state.luckyIndex,
+      luckyFound:state.luckyFound
+    }));
+  }
+  function load(){
+    const k = key();
+    try{
+      const raw = localStorage.getItem(k);
+      if(raw){
+        const d = JSON.parse(raw);
+        state.opened = new Set(d.opened||[]);
+        if(Array.isArray(d.qa) && d.qa.length) state.qa = d.qa;
+        if(Number.isInteger(d.luckyIndex)) state.luckyIndex = d.luckyIndex;
+        state.luckyFound = !!d.luckyFound;
+      }
+    }catch{}
+  }
+
+  // ===== Build =====
+  function build(){
+    els.grid.innerHTML='';
+    document.documentElement.style.setProperty('--cols', state.cols);
+    document.documentElement.style.setProperty('--rows', state.rows);
+    document.documentElement.style.setProperty('--img', `url('${state.img}')`);
+
+    const total = state.cols*state.rows;
+    els.total.textContent = total;
+
+    state.order = [...Array(total).keys()].map(i => i % state.qa.length);
+    if(els.shuffle.checked) shuffle(state.order);
+
+    if(!Number.isInteger(state.luckyIndex) || state.luckyIndex<0 || state.luckyIndex>=total){
+      state.luckyIndex = Math.floor(Math.random()*total);
+      state.luckyFound = false;
+    }
+
+    for(let r=0;r<state.rows;r++){
+      for(let c=0;c<state.cols;c++){
+        const idx = r*state.cols + c;
+        const tile = document.createElement('button');
+        tile.className='tile locked';
+        tile.setAttribute('role','gridcell');
+        tile.dataset.index=idx;
+        tile.innerHTML=`<div class="veil"><div class="num">${idx+1}</div></div>`;
+        tile.addEventListener('click', onTileClick);
+        els.grid.appendChild(tile);
+      }
+    }
+    applyBgPositions();
+    updateOpenStates();
+    markLuckyTileClass();
+  }
+
+  function applyBgPositions(){
+    let style = document.getElementById('tileStyles');
+    if(style) style.remove();
+
+    style = document.createElement('style');
+    style.id = 'tileStyles';
+
+    const rules = [];
+    $$('.tile').forEach(t => {
+      const i = +t.dataset.index;
+      const col = i % state.cols;
+      const row = Math.floor(i / state.cols);
+      const x = (state.cols === 1) ? 0 : (col / (state.cols - 1)) * 100;
+      const y = (state.rows === 1) ? 0 : (row / (state.rows - 1)) * 100;
+      rules.push(`.tile[data-index="${i}"]::before{background-position:${x}% ${y}%;}`);
+    });
+
+    style.textContent = rules.join('\n');
+    document.head.appendChild(style);
+  }
+
+  // ===== Click flow =====
+  function onTileClick(e){
+    const tile = e.currentTarget;
+    const idx = +tile.dataset.index;
+    if(state.opened.has(idx)) return;
+
+    // СЧАСТЛИВАЯ: без вопроса, сразу открыть + салют
+    if(idx === state.luckyIndex && !state.luckyFound){
+      state.opened.add(idx);
+      state.luckyFound = true;
+      updateOpenStates();
+      save();
+      celebrateLucky();
+      return;
+    }
+
+    // Обычная плитка: показать вопрос, сразу открыть ячейку
+    const qIdx = state.order[idx] ?? (idx % state.qa.length);
+    const item = state.qa[qIdx] || {};
+    els.qText.textContent = item.q || 'Вопрос';
+    els.hint.style.display = '';
+    els.modal.showModal();
+
+    state.opened.add(idx);
+    updateOpenStates();
+    save();
+  }
+
+  // ===== UI =====
+  function updateOpenStates(){
+    const tiles = $$('.tile');
+    tiles.forEach(t=>{
+      const i = +t.dataset.index;
+      t.classList.toggle('unlocked', state.opened.has(i));
+      t.classList.toggle('locked', !state.opened.has(i));
+    });
+    const total = state.cols*state.rows;
+    const opened = state.opened.size;
+    els.opened.textContent = opened;
+    els.total.textContent = total;
+    const pct = total ? Math.round(opened/total*100) : 0;
+    els.bar.style.width = pct + '%';
+    els.pct.textContent = pct + '%';
+  }
+
+  function toast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(()=> els.toast.classList.remove('show'), 1600);
+  }
+
+  function shuffle(a){
+    for(let i=a.length-1;i>0;i--){
+      const j = (Math.random()*(i+1))|0;
+      [a[i],a[j]] = [a[j],a[i]];
+    }
+  }
+
+  // ===== Settings & controls =====
+  const UI = {
+    get hidden(){ return localStorage.getItem('ui:settingsHidden') === '1'; },
+    set hidden(v){ localStorage.setItem('ui:settingsHidden', v?'1':'0'); applySettingsHiddenUI(); }
+  };
+
+  function applySettingsHiddenUI(){
+    const hidden = UI.hidden;
+    document.body.classList.toggle('settings-hidden', hidden);
+    els.toggleSettings?.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    els.toggleSettings.textContent = hidden ? 'Показать настройки' : 'Скрыть настройки';
+  }
+
+  els.toggleSettings?.addEventListener('click', ()=> UI.hidden = !UI.hidden);
+
+  els.apply.addEventListener('click', ()=>{
+    state.cols = Math.max(2, Math.min(10, +els.cols.value||4));
+    state.rows = Math.max(2, Math.min(10, +els.rows.value||3));
+    els.sizeBadge.textContent = `${state.cols}×${state.rows}`;
+    els.imgName.textContent = state.img;
+    load();
+    build();
+    save();
+  });
+
+  els.reset.addEventListener('click', ()=>{
+    state.opened.clear();
+    state.luckyFound = false;
+    updateOpenStates();
+    save();
+  });
+
+  els.loadQA.addEventListener('click', ()=>{
+    try{
+      const arr = JSON.parse(els.qaArea.value);
+      if(!Array.isArray(arr) || !arr.length) throw 0;
+      state.qa = arr.map(x=>({ q:String(x.q||'Вопрос'), a:Array.isArray(x.a)?x.a:[String(x.a||'')]}));
+      build();
+      save();
+      toast('✅ Вопросы загружены');
+    }catch{
+      toast('⚠️ Ошибка JSON. Проверь синтаксис.');
+    }
+  });
+
+  els.saveQA.addEventListener('click', ()=>{
+    try{
+      localStorage.setItem(`qa:${state.img}`, els.qaArea.value);
+      toast('💾 Вопросы сохранены');
+    }catch{
+      toast('⚠️ Не удалось сохранить');
+    }
+  });
+
+  els.revealAll.addEventListener('click', ()=>{
+    state.opened = new Set([...Array(state.cols*state.rows).keys()]);
+    updateOpenStates();
+    save();
+  });
+
+  els.hideAll.addEventListener('click', ()=>{
+    state.opened.clear();
+    state.luckyFound = false;
+    updateOpenStates();
+    save();
+  });
+
+  // ===== Lucky celebrate =====
+  function celebrateLucky(){
+    els.celebrate.classList.add('show');
+    els.celebrate.setAttribute('aria-hidden','false');
+    startFireworks(1800);
+  }
+  els.celebrateClose?.addEventListener('click', ()=>{
+    els.celebrate.classList.remove('show');
+    els.celebrate.setAttribute('aria-hidden','true');
+    stopFireworks();
+    toast('🌟 Звёздная удача! Плитка открыта.');
+  });
+
+  // ===== Fireworks (Canvas) =====
+  let fwRAF=null, fwCtx=null, fwParticles=[], fwStart=0, fwDuration=0;
+
+  function resizeFW(){
+    const dpr=Math.max(1,window.devicePixelRatio||1);
+    els.fw.width=innerWidth*dpr;
+    els.fw.height=innerHeight*dpr;
+    fwCtx=els.fw.getContext('2d');
+    fwCtx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  window.addEventListener('resize', ()=> fwCtx && resizeFW());
+
+  function startFireworks(ms=2000){
+    resizeFW();
+    fwParticles=[];
+    fwStart=performance.now();
+    fwDuration=ms;
+    const bursts=4+Math.floor(Math.random()*2);
+    for(let b=0;b<bursts;b++){
+      spawnBurst(innerWidth*(0.2+0.6*Math.random()), innerHeight*(0.25+0.4*Math.random()));
+    }
+    loopFW();
+  }
+
+  function stopFireworks(){
+    cancelAnimationFrame(fwRAF);
+    fwRAF=null;
+    if(fwCtx) fwCtx.clearRect(0,0,innerWidth,innerHeight);
+    fwParticles=[];
+  }
+
+  function spawnBurst(x,y){
+    const n=60;
+    for(let i=0;i<n;i++){
+      const ang=(Math.PI*2)*i/n + Math.random()*0.2;
+      const sp=90+Math.random()*160;
+      fwParticles.push({
+        x,y,
+        vx:Math.cos(ang)*sp,
+        vy:Math.sin(ang)*sp,
+        life:700+Math.random()*500,
+        born:performance.now(),
+        size:2+Math.random()*2,
+        hue:40+Math.random()*60
+      });
+    }
+  }
+
+  function loopFW(){
+    fwRAF=requestAnimationFrame(loopFW);
+    const t=performance.now();
+    if(t-fwStart>fwDuration+500){ stopFireworks(); return; }
+    fwCtx.clearRect(0,0,innerWidth,innerHeight);
+    for(let i=fwParticles.length-1;i>=0;i--){
+      const p=fwParticles[i], age=t-p.born;
+      if(age>p.life){ fwParticles.splice(i,1); continue; }
+      const dt=16;
+      p.vy+=0.08*dt;
+      p.x+=p.vx*dt/1000;
+      p.y+=p.vy*dt/1000;
+      const alpha=1-age/p.life;
+      fwCtx.globalAlpha=Math.max(0,alpha);
+      fwCtx.beginPath();
+      fwCtx.arc(p.x,p.y,p.size,0,Math.PI*2);
+      fwCtx.fillStyle=`hsl(${p.hue},90%,60%)`;
+      fwCtx.fill();
+    }
+    fwCtx.globalAlpha=1;
+  }
+
+  // ===== Teacher reveal (Ctrl/⌘+L) =====
+  function markLuckyTileClass(){
+    $$('.tile.lucky').forEach(t=>t.classList.remove('lucky'));
+    if(Number.isInteger(state.luckyIndex)){
+      const t = document.querySelector(`.tile[data-index="${state.luckyIndex}"]`);
+      if(t) t.classList.add('lucky');
+    }
+  }
+
+  function toggleRevealLucky(){
+    document.body.classList.toggle('reveal-lucky');
+    markLuckyTileClass();
+    toast(document.body.classList.contains('reveal-lucky')
+      ? '👀 Показана «счастливая» плитка'
+      : '🙈 Скрыта «счастливая» плитка');
+  }
+
+  document.addEventListener('keydown', e=>{
+    if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='l'){
+      e.preventDefault();
+      toggleRevealLucky();
+    }
+  });
+
+  // ===== Init =====
+  (function init(){
+    try{
+      state.qa = JSON.parse(els.qaArea.value);
+    }catch{
+      state.qa=[{q:'Документ личности — пример?', a:['паспорт']}];
+    }
+
+    // На узких экранах стартуем со скрытой панелью
+    if(matchMedia('(max-width: 1024px)').matches && localStorage.getItem('ui:settingsHidden')===null){
+      localStorage.setItem('ui:settingsHidden','1');
+    }
+
+    applySettingsHiddenUI();
+    els.imgName.textContent = state.img;
+    els.apply.click();
+
+    const revealOnStart = new URLSearchParams(location.search).get('reveal')==='1';
+    if(revealOnStart){
+      setTimeout(()=>toggleRevealLucky(), 200);
+    }
+  })();
+  </script>
+</body>
+</html>
